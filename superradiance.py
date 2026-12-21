@@ -90,17 +90,6 @@ def positions_chain(N, d):
     return r
 
 
-def positions_ring(N, d):
-    """Positions of N emitters on a ring in the xy plane, nearest-neighbour distance d.
-
-    Args: N, number of emitters (N >= 2); d, nearest-neighbour distance (units of lambda_0).
-    Returns: array (N, 3) of positions (units of lambda_0).
-    """
-    R = d / (2 * np.sin(np.pi / N))     # chord of angle 2*pi/N equals d
-    phi = 2 * np.pi * np.arange(N) / N
-    return np.column_stack([R * np.cos(phi), R * np.sin(phi), np.zeros(N)])
-
-
 def _pair_geometry(r, d_hat):
     """x = k0 r_ij and cos^2(alpha) for every pair (diagonal set to x = 1, unused)."""
     rij = r[:, None, :] - r[None, :, :]
