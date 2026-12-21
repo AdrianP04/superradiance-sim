@@ -11,6 +11,7 @@ Run from the project folder:  python illustrations.py   (needs superradiance.py,
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 import qutip as qt
 
@@ -20,6 +21,7 @@ FIG_DIR = Path("figures")
 FIG_DIR.mkdir(exist_ok=True)
 COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 GREY = "#9c9c9c"
+DIVERGING = LinearSegmentedColormap.from_list("bgr", ["#257de0", "#efefef", "#ec4647"])   # same map as the notebook
 plt.rcParams.update({
     "figure.figsize": (6.4, 4.0), "font.size": 11, "lines.linewidth": 2,
     "axes.grid": False, "axes.spines.top": False, "axes.spines.right": False,
@@ -72,7 +74,7 @@ def fig_geometry(N=6, spacings=(0.05, 0.3, 1.0)):
     for k, d in enumerate(spacings):
         ax = axs[1, k]
         G = gamma_matrix(positions_chain(N, d))
-        im = ax.imshow(G, cmap="RdBu_r", vmin=-1, vmax=1)
+        im = ax.imshow(G, cmap=DIVERGING, vmin=-1, vmax=1)
         ax.set_xticks(range(N), range(1, N + 1))
         ax.set_yticks(range(N), range(1, N + 1))
         ax.set_xlabel(r"$j$")
