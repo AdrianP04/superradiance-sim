@@ -1,6 +1,7 @@
 """Superradiance and subradiance: mathematical setup.
 
-Functions for N two-level emitters coupled to a common electromagnetic bath.
+Functions for N two-level emitters coupled to a common electromagnetic bath,
+in the Lehmberg-Agarwal (Markov, Born) description of collective emission.
 Units: times in 1/Gamma, power in hbar*omega_0*Gamma (Gamma = 1, hbar*omega_0 = 1),
 lengths in units of the wavelength lambda_0.
 Basis of each emitter: |e> = (1, 0), |g> = (0, 1).
@@ -24,11 +25,11 @@ HBAR_OMEGA0 = 1.0    # photon energy: sets the power unit hbar*omega_0*Gamma
 
 
 # =============================================================================
-# I.2 Collective operators and Dicke states (Eqs. 5.1, 5.4-5.6)
+# I.2 Collective operators and Dicke states
 # =============================================================================
 
 def local_ops(N):
-    """Local operators of each emitter on the full 2^N space (document header).
+    """Local operators of each emitter on the full 2^N space.
 
     Args: N, number of emitters.
     Returns: lists sm, sp, sz with the N sparse matrices sigma^-_i, sigma^+_i, sigma^z_i.
@@ -53,7 +54,7 @@ def collective_ops(N):
     Returns: Jm, Jp, Jz, Ne as sparse 2^N x 2^N matrices.
     """
     sm, sp, sz = local_ops(N)
-    # Eq. (5.1): J_pm = sum_i sigma^pm_i, J_z = (1/2) sum_i sigma^z_i = N_e - N/2
+    # Collective spin: J_pm = sum_i sigma^pm_i, J_z = (1/2) sum_i sigma^z_i = N_e - N/2
     Jm = sum(sm)
     Jp = sum(sp)
     Jz = 0.5 * sum(sz)
@@ -69,13 +70,13 @@ def dicke_state(N, m):
     """
     # Each basis index k is a bit string: bit 0 = |e>, bit 1 = |g>
     n_exc = np.array([N - bin(k).count("1") for k in range(2**N)])
-    # Eq. (5.6): uniform superposition of the C(N, m) configurations
+    # Dicke state: uniform superposition of the C(N, m) configurations
     psi = (n_exc == m).astype(complex)
     return psi / np.sqrt(comb(N, m))
 
 
 # =============================================================================
-# I.3 Geometry: collective decay rates and dipole-dipole shifts (Eqs. 3.8-3.13)
+# I.3 Geometry: collective decay rates and dipole-dipole shifts
 # =============================================================================
 
 def positions_chain(N, d):
@@ -117,7 +118,7 @@ def gamma_matrix(r, d_hat=(0, 0, 1)):
     Returns: real symmetric (N, N) array, units of Gamma (diagonal = Gamma).
     """
     x, cos2 = _pair_geometry(r, d_hat)
-    # Eq. (3.11)
+    # Dipolar collective decay rate Gamma_ij(r_ij, alpha)
     G = 1.5 * GAMMA * ((1 - cos2) * np.sin(x) / x
                        + (1 - 3 * cos2) * (np.cos(x) / x**2 - np.sin(x) / x**3))
     np.fill_diagonal(G, GAMMA)
@@ -131,7 +132,7 @@ def omega_matrix(r, d_hat=(0, 0, 1)):
     Returns: real symmetric (N, N) array, units of Gamma (diagonal = 0).
     """
     x, cos2 = _pair_geometry(r, d_hat)
-    # Eq. (3.12)
+    # Dipolar coherent coupling Omega_ij(r_ij, alpha)
     W = 0.75 * GAMMA * (-(1 - cos2) * np.cos(x) / x
                         + (1 - 3 * cos2) * (np.sin(x) / x**2 + np.cos(x) / x**3))
     np.fill_diagonal(W, 0.0)
@@ -145,12 +146,12 @@ def collective_channels(Gamma):
     Returns: rates Gamma_nu (ascending, units of Gamma) and U, whose column nu
              defines the channel L_nu = sum_i U[i, nu] sigma^-_i.
     """
-    # Eq. (3.9): sum_nu Gamma_nu = Tr Gamma = N Gamma
+    # Collective channels: sum_nu Gamma_nu = Tr Gamma = N Gamma
     return np.linalg.eigh(Gamma)
 
 
 # =============================================================================
-# I.4 Master equation and observables (Eqs. 3.7, 3.17)
+# I.4 Master equation and observables
 # =============================================================================
 # Superoperators act on vec(rho), the columns of rho stacked one below the other:
 # vec(A rho B) = (B^T kron A) vec(rho).
@@ -176,11 +177,11 @@ def liouvillian_lehmberg(Gamma, Omega):
     sm, sp, _ = local_ops(N)
     I = identity(2**N)
 
-    # Eq. (3.7): H_dd = hbar sum_{i != j} Omega_ij sigma^+_i sigma^-_j
+    # Dipole-dipole Hamiltonian: H_dd = hbar sum_{i != j} Omega_ij sigma^+_i sigma^-_j
     H = sum(HBAR * Omega[i, j] * (sp[i] @ sm[j]) for i in range(N) for j in range(N) if i != j)
     L = -1j / HBAR * (kron(I, H) - kron(H.T, I))
 
-    # Eq. (3.9): dissipative part as sum_nu Gamma_nu D[L_nu]
+    # Dissipative part in diagonal (GKSL) form as sum_nu Gamma_nu D[L_nu]
     rates, U = collective_channels(Gamma)
     for nu in range(N):
         if rates[nu] > 1e-12:                          # skip dark channels
@@ -235,12 +236,12 @@ def emission_rate(rho, Gamma):
              The power is I = hbar*omega_0 * R.
     """
     C = pair_correlations(rho)
-    # Eq. (3.17): R = sum_ij Gamma_ij C_ji
+    # Emission rate: R = sum_ij Gamma_ij C_ji
     return np.einsum("ij,...ji->...", Gamma, C).real
 
 
 # =============================================================================
-# I.5 Population ladders (Eqs. 4.4, 5.5, 5.8-5.13, Sec. 6.4)
+# I.5 Population ladders
 # =============================================================================
 
 def rates_independent(N):
@@ -249,7 +250,7 @@ def rates_independent(N):
     Args: N, number of emitters.
     Returns: array of length N+1 indexed by m = 0..N, units of Gamma.
     """
-    # Eq. (4.4)
+    # Independent decay: rate proportional to the number of excited atoms
     return GAMMA * np.arange(N + 1)
 
 
@@ -263,7 +264,7 @@ def rates_dicke(N, J=None):
     if J is None:
         J = N / 2
     M = np.arange(-J, J + 1)
-    # Eq. (5.8) and Sec. 6.4: Gamma (J+M)(J-M+1) = Gamma m (N-m+1) for J = N/2
+    # Dicke rates: Gamma (J+M)(J-M+1) = Gamma m (N-m+1) for J = N/2
     return GAMMA * (J + M) * (J - M + 1)
 
 
@@ -273,7 +274,7 @@ def ladder_matrix(r):
     Args: r, rates indexed by level (r[0] = 0).
     Returns: (n, n) bidiagonal array W with dp/dt = W p, units of Gamma.
     """
-    # Eq. (5.8): -r_m on the diagonal, r_{m+1} just above it
+    # Rate equation: -r_m on the diagonal, r_{m+1} just above it
     return -np.diag(r) + np.diag(r[1:], k=1)
 
 
@@ -285,7 +286,7 @@ def evolve_ladder(r, p0, t):
     Returns: array (len(t), len(r)) with p_m(t).
     """
     W = ladder_matrix(r)
-    # Sec. 5.5: matrix exponential (W has Jordan blocks, do not diagonalise)
+    # Matrix exponential (W has Jordan blocks, do not diagonalise)
     return expm_multiply(W, p0, start=t[0], stop=t[-1], num=len(t), endpoint=True)
 
 
@@ -297,26 +298,26 @@ def p_binomial(N, t):
     """
     m = np.arange(N + 1)
     s = np.exp(-GAMMA * t)[:, None]                   # survival probability
-    # Eq. (4.4): binomial law
+    # Binomial law of independent decay
     return comb(N, m) * s**m * (1 - s) ** (N - m)
 
 
 def intensity_N2(t):
     """Exact Dicke power for N = 2, units of hbar*omega_0*Gamma."""
-    # Eq. (5.12)
+    # Exact solution of the N = 2 ladder
     return 2 * HBAR_OMEGA0 * GAMMA * np.exp(-2 * GAMMA * t) * (1 + 2 * GAMMA * t)
 
 
 def intensity_N3(t):
     """Exact Dicke power for N = 3, units of hbar*omega_0*Gamma."""
-    # Eq. (5.13)
+    # Exact solution of the N = 3 ladder
     return HBAR_OMEGA0 * GAMMA * (24 * np.exp(-4 * GAMMA * t) - 21 * np.exp(-3 * GAMMA * t)
                                   + 36 * GAMMA * t * np.exp(-3 * GAMMA * t))
 
 
 def initial_slope(N):
     """Initial slope dR/dt at t = 0 of the Dicke burst from |e>^N, units of Gamma^2."""
-    # Eq. (5.11)
+    # dR/dt(0) = r_N (r_{N-1} - r_N)
     return N * (N - 2) * GAMMA**2
 
 
@@ -327,12 +328,12 @@ def multiplicity(N, J):
     Returns: integer d_J.
     """
     k = int(round(N / 2 - J))
-    # Eq. (5.5)
+    # d_J = C(N, N/2 - J) - C(N, N/2 - J - 1)
     return comb(N, k, exact=True) - comb(N, k - 1, exact=True)
 
 
 # =============================================================================
-# I.6 Mean-field pulse (Eqs. 5.16-5.17)
+# I.6 Mean-field pulse
 # =============================================================================
 
 def delay_meanfield(N):
@@ -341,8 +342,8 @@ def delay_meanfield(N):
     Args: N, number of emitters.
     Returns: t_D in units of 1/Gamma.
     """
-    theta0 = 2 / np.sqrt(N)                           # Sec. 5.7: effective tipping angle
-    # Eq. (5.17): t_D = 2/(N Gamma) ln cot(theta0/2)
+    theta0 = 2 / np.sqrt(N)                           # effective initial tipping angle from quantum fluctuations
+    # Mean-field delay: t_D = 2/(N Gamma) ln cot(theta0/2)
     return 2 / (N * GAMMA) * np.log(1 / np.tan(theta0 / 2))
 
 
@@ -353,18 +354,18 @@ def intensity_meanfield(t, N):
     Returns: I_MF(t) in units of hbar*omega_0*Gamma.
     """
     tD = delay_meanfield(N)
-    # Eq. (5.17)
+    # Hyperbolic-secant pulse
     return HBAR_OMEGA0 * GAMMA * N**2 / 4 / np.cosh(N * GAMMA / 2 * (t - tD)) ** 2
 
 
 def fwhm_meanfield(N):
     """Full width at half maximum of the mean-field pulse, units of 1/Gamma."""
-    # Eq. (5.17)
+    # FWHM of sech^2: 4 ln(1 + sqrt 2) / (N Gamma)
     return 4 * np.log(1 + np.sqrt(2)) / (N * GAMMA)
 
 
 # =============================================================================
-# I.7 Quantum-jump trajectories (Eq. 5.14, Sec. 5.6)
+# I.7 Quantum-jump trajectories
 # =============================================================================
 
 def ladder_trajectory(r, rng):
@@ -373,7 +374,7 @@ def ladder_trajectory(r, rng):
     Args: r, ladder rates (r[0] = 0); rng, numpy random generator.
     Returns: array with the emission times of the photons (units of 1/Gamma).
     """
-    # Sec. 5.6: waiting time at level m is exponential with mean 1/r_m
+    # Waiting time at level m is exponential with mean 1/r_m
     waits = rng.exponential(1 / r[:0:-1])             # levels m = top .. 1
     return np.cumsum(waits)
 
@@ -385,7 +386,7 @@ def delay_samples(N, n_traj, rng):
     Returns: array of n_traj delays (units of 1/Gamma).
     """
     r = rates_dicke(N)[N // 2 + 1:]                   # levels m = N/2+1 .. N
-    # Sec. 5.6: T = sum of independent exponential waiting times
+    # T = sum of independent exponential waiting times
     return rng.exponential(1 / r, size=(n_traj, len(r))).sum(axis=1)
 
 
@@ -396,12 +397,12 @@ def delay_mean_var(N):
     Returns: <T> (units of 1/Gamma) and Var(T) (units of 1/Gamma^2).
     """
     r = rates_dicke(N)[N // 2 + 1:]
-    # Eq. (5.14)
+    # Mean and variance of a sum of independent exponentials
     return np.sum(1 / r), np.sum(1 / r**2)
 
 
 # =============================================================================
-# I.8 Single-excitation sector and subradiance (Eqs. 6.1-6.2, Sec. 6.3)
+# I.8 Single-excitation sector and subradiance
 # =============================================================================
 
 def heff_modes(Gamma, Omega):
@@ -411,7 +412,7 @@ def heff_modes(Gamma, Omega):
     Returns: decay rates (ascending, units of Gamma), frequency shifts
              (units of Gamma) and eigenvectors (columns), in the same order.
     """
-    # Sec. 6.3: eigenvalue lambda = shift - (i/2) rate
+    # Eigenvalue lambda = shift - (i/2) rate
     lam, vecs = np.linalg.eig(Omega - 0.5j * Gamma)
     rates, shifts = -2 * lam.imag, lam.real
     order = np.argsort(rates)
@@ -424,7 +425,7 @@ def two_atom_rates(Gamma12):
     Args: Gamma12, cross decay rate (units of Gamma).
     Returns: (Gamma + Gamma12, Gamma - Gamma12), units of Gamma.
     """
-    # Eq. (6.2)
+    # Symmetric (superradiant) and antisymmetric (subradiant) states
     return GAMMA + Gamma12, GAMMA - Gamma12
 
 
@@ -434,12 +435,12 @@ def emission_rate_single(c, Gamma):
     Args: c, normalised amplitudes (length N); Gamma, (N, N) matrix.
     Returns: R_c in units of Gamma.
     """
-    # Eq. (6.1): R_c = c^dag Gamma c
+    # R_c = c^dag Gamma c
     return np.real(np.conj(c) @ Gamma @ c)
 
 
 # =============================================================================
-# I.9 Local decay and dephasing (Eqs. 7.1, 7.2, 7.4)
+# I.9 Local decay and dephasing
 # =============================================================================
 
 def piqs_model(N, Gamma=GAMMA, gamma=0.0, gamma_phi=0.0):
@@ -452,7 +453,7 @@ def piqs_model(N, Gamma=GAMMA, gamma=0.0, gamma_phi=0.0):
              (dense arrays in the Dicke basis). The basis starts with the
              symmetric block J = N/2 (its first N+1 states).
     """
-    # Eq. (7.2); PIQS writes dephasing with sigma^z/2, hence dephasing = 2 gamma_phi
+    # Local decay gamma D[sigma^-_i] and dephasing (gamma_phi/2) D[sigma^z_i]; PIQS writes dephasing with sigma^z/2, hence dephasing = 2 gamma_phi
     model = piqs.Dicke(N, collective_emission=Gamma, emission=gamma, dephasing=2 * gamma_phi)
     L = model.liouvillian().data_as("csr_matrix")
     rho0 = piqs.excited(N).full()
@@ -469,7 +470,7 @@ def burst_slope(Gamma):
     """
     N = Gamma.shape[0]
     off = Gamma - np.diag(np.diag(Gamma))             # off-diagonal part
-    # Eq. (7.1): sum_{i != j} Gamma_ij^2 - N Gamma^2
+    # Burst criterion: sum_{i != j} Gamma_ij^2 - N Gamma^2
     return np.sum(off**2) - N * GAMMA**2
 
 
@@ -479,7 +480,7 @@ def threshold_heuristic(N, Gamma=GAMMA, gamma=0.0, gamma_phi=0.0):
     Args: N, number of emitters; Gamma, gamma, gamma_phi in units of Gamma.
     Returns: N Gamma - (gamma + 2 gamma_phi), units of Gamma (> 0 means burst expected).
     """
-    # Eq. (7.4)
+    # Collective gain must exceed local losses
     return N * Gamma - (gamma + 2 * gamma_phi)
 
 
