@@ -1,11 +1,10 @@
 """Conceptual figures for the superradiance work (QuTiP + matplotlib).
 
   F1_geometry_coupling   chain geometry vs wavelength and matrix Gamma_ij / Gamma
-  F2_two_atom_scheme     two-atom collective levels: superradiant / subradiant channels
   F3_dicke_populations   populations of the Dicke states |D_m>: collective vs independent (N = 10)
-  F4_husimi_sphere       Husimi Q function of the collective spin on the Bloch sphere (N = 10)
+  F5_bloch_qutip         mean-field collective Bloch vector at three stages of the burst
 
-F1 and F2 evaluate closed formulas (no dynamics). F3 and F4 solve the master equation
+F1 and F5 evaluate closed formulas (no dynamics). F3 solves the master equation
 d(rho)/dt = Gamma D[J_-] rho with QuTiP (mesolve) in the symmetric block J = N/2.
 Run from the project folder:  python illustrations.py   (needs superradiance.py, qutip, matplotlib)
 """
@@ -14,7 +13,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import qutip as qt
-from matplotlib.patches import FancyArrowPatch
 
 from superradiance import evolve_ladder, gamma_matrix, p_binomial, positions_chain, rates_dicke
 
@@ -86,46 +84,6 @@ def fig_geometry(N=6, spacings=(0.05, 0.3, 1.0)):
 
 
 # ----------------------------------------------------------------------------------------------
-# F2. Two-atom collective levels
-# ----------------------------------------------------------------------------------------------
-def fig_two_atoms():
-    fig, axs = plt.subplots(1, 2, figsize=(9.0, 4.2))
-    cases = [(r"$d\ll\lambda_0$:  $\Gamma_{12}\simeq\Gamma$", 1.0, 1.0),
-             (r"$d\gg\lambda_0$:  $\Gamma_{12}\simeq0$", 0.0, 0.0)]
-    xs = {"ee": 5.0, "S": 2.2, "A": 7.8, "gg": 5.0}
-    for ax, (title, g12, shift) in zip(axs, cases):
-        ax.set_xlim(-0.5, 10.5)
-        ax.set_ylim(-0.4, 8.4)
-        ax.axis("off")
-        ax.set_title(title, fontsize=11)
-        lv = {"ee": 7.5, "S": 4.2 + 0.9 * shift, "A": 4.2 - 0.9 * shift, "gg": 0.6}
-        lab = {"ee": r"$|ee\rangle$", "S": r"$|S\rangle$", "A": r"$|A\rangle$", "gg": r"$|gg\rangle$"}
-        for key in lv:
-            ax.plot([xs[key] - 1.0, xs[key] + 1.0], [lv[key]] * 2, color="k", lw=2)
-            side = -1 if key == "S" else 1
-            ax.text(xs[key] + side * 1.15, lv[key], lab[key], ha="right" if side < 0 else "left",
-                    va="center", fontsize=11)
-        gp, gm = 1 + g12, 1 - g12                              # Gamma_pm / Gamma
-        arrows = [("ee", (4.3, 7.4), "S", (2.9, None), gp, (-0.2, 0.15), "right"),
-                  ("ee", (5.7, 7.4), "A", (7.1, None), gm, (0.2, 0.15), "left"),
-                  ("S", (2.9, None), "gg", (4.3, 0.75), gp, (-0.2, -0.15), "right"),
-                  ("A", (7.1, None), "gg", (5.7, 0.75), gm, (0.2, -0.15), "left")]
-        for a, pa, b, pb, g, off, ha in arrows:
-            ya = pa[1] if pa[1] is not None else lv[a] - 0.12
-            yb = pb[1] if pb[1] is not None else lv[b] + 0.12
-            col = COLORS[1] if g > 1 else (COLORS[0] if g > 0 else GREY)
-            ax.add_patch(FancyArrowPatch((pa[0], ya), (pb[0], yb), arrowstyle="-|>", mutation_scale=14,
-                                         lw=0.6 + 2.6 * g, color=col, ls="-" if g > 0 else (0, (3, 3))))
-            ax.text((pa[0] + pb[0]) / 2 + off[0], (ya + yb) / 2 + off[1], rf"${g:g}\,\Gamma$",
-                    ha=ha, va="center", fontsize=10)
-        if shift:
-            ax.annotate("", xy=(5.0, lv["S"]), xytext=(5.0, lv["A"]), arrowprops=dict(arrowstyle="<->", lw=1))
-            ax.text(5.15, 4.2, r"$2\hbar\Omega_{12}$", ha="left", va="center", fontsize=10)
-    fig.savefig(FIG_DIR / "F2_two_atom_scheme.pdf")
-    plt.close(fig)
-
-
-# ----------------------------------------------------------------------------------------------
 # F3. Populations of the Dicke states: collective versus independent emission
 # ----------------------------------------------------------------------------------------------
 def fig_populations(N=10, times=(0.05, 0.15, 0.22, 0.40)):
@@ -151,59 +109,6 @@ def fig_populations(N=10, times=(0.05, 0.15, 0.22, 0.40)):
     axs[1, 0].set_ylabel("collective\n" + r"$p_m=\langle D_m|\rho|D_m\rangle$")
     axs[0, 0].set_xticks(m[::2])
     fig.savefig(FIG_DIR / "F3_dicke_populations.pdf")
-    plt.close(fig)
-
-
-# ----------------------------------------------------------------------------------------------
-# F4. Husimi Q function on the collective Bloch sphere
-# ----------------------------------------------------------------------------------------------
-def fig_husimi(N=20):
-    tl = np.linspace(0, 0.6, 301)
-    rho_all, R, _ = dicke_evolution(N, tl)
-    tp = tl[np.argmax(R)]                                      # time of the burst maximum
-    isel = [int(np.argmin(abs(tl - t))) for t in (0.0, 0.5 * tp, tp, 2.5 * tp)]
-    theta = np.linspace(0, np.pi, 91)
-    phi = np.linspace(0, 2 * np.pi, 121)
-    TH, PH = np.meshgrid(theta, phi, indexing="ij")
-    X, Y, Z = np.sin(TH) * np.cos(PH), np.sin(TH) * np.sin(PH), np.cos(TH)
-    # Q is independent of phi (the states are mixtures of Dicke states), so one meridian is enough
-    Qmer = np.array([qt.spin_q_function(r, theta, [0.0])[0][0] for r in rho_all])    # (time, theta)
-    qmax = Qmer.max()
-    cmap = plt.get_cmap("YlGnBu")
-    cols = [COLORS[2], COLORS[0], COLORS[1], COLORS[6]]
-    fig = plt.figure(figsize=(9.2, 8.2), layout="constrained")
-    gs = fig.add_gridspec(3, 4, height_ratios=[1.3, 0.9, 0.7])
-    for k, i in enumerate(isel):
-        ax = fig.add_subplot(gs[0, k], projection="3d")
-        Qs = np.tile(Qmer[i][:, None], (1, len(phi)))          # extend to the whole sphere
-        ax.plot_surface(X, Y, Z, facecolors=cmap(Qs / qmax), rstride=1, cstride=1,
-                        linewidth=0, antialiased=False, shade=False)
-        eq = np.linspace(0, 2 * np.pi, 200)
-        ax.plot(np.cos(eq), np.sin(eq), 0 * eq, color="k", lw=0.6, alpha=0.6)
-        ax.plot([0, 0], [0, 0], [-1.3, 1.3], color="k", lw=0.7)
-        ax.text(0, 0, 1.4, r"$|e\rangle^{\otimes N}$", ha="center", fontsize=9)
-        ax.text(0, 0, -1.6, r"$|g\rangle^{\otimes N}$", ha="center", fontsize=9)
-        ax.set_axis_off()
-        ax.set_box_aspect((1, 1, 1), zoom=1.5)
-        ax.view_init(elev=22, azim=-55)
-        ax.set_title(rf"$\Gamma t={tl[i]:.3f}$", color=cols[k], fontsize=11, pad=-2)
-    ax2 = fig.add_subplot(gs[1, :])
-    im = ax2.imshow(Qmer.T / qmax, origin="upper", aspect="auto", cmap=cmap, vmin=0, vmax=1,
-                    extent=[tl[0], tl[-1], -1, 1])                     # y axis: cos(theta) from +1 (top) to -1
-    ax2.set_ylim(-1, 1)
-    ax2.set_ylabel(r"$\cos\theta$")
-    for i, c in zip(isel, cols):
-        ax2.axvline(tl[i], color=c, lw=2)
-    ax2.tick_params(labelbottom=False)
-    fig.colorbar(im, ax=ax2, pad=0.01, label=r"$Q/Q_{\max}$")
-    ax3 = fig.add_subplot(gs[2, :], sharex=ax2)
-    ax3.plot(tl, R, color="k")
-    for i, c in zip(isel, cols):
-        ax3.plot([tl[i]], [R[i]], "o", color=c, ms=9, mec="k", zorder=5)
-    ax3.set_xlabel(r"$\Gamma t$")
-    ax3.set_ylabel(r"$R/(\Gamma\hbar\omega_0)$")
-    ax3.set_xlim(tl[0], tl[-1])
-    fig.savefig(FIG_DIR / "F4_husimi_sphere.pdf")
     plt.close(fig)
 
 
@@ -251,8 +156,6 @@ def fig_bloch_qutip(J=3, theta0=0.3):
 
 if __name__ == "__main__":
     fig_geometry()
-    fig_two_atoms()
     fig_populations()
-    fig_husimi()
     fig_bloch_qutip()
     print("saved to", FIG_DIR.resolve())
