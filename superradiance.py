@@ -106,15 +106,14 @@ def _pair_geometry(r, d_hat):
     dist = np.linalg.norm(rij, axis=-1)
     np.fill_diagonal(dist, 1.0 / (2 * np.pi))          # avoid 0/0 on the diagonal
     x = 2 * np.pi * dist                               # k0 = 2*pi / lambda_0
-    d_hat = np.asarray(d_hat, dtype=float) / np.linalg.norm(d_hat)
-    cos2 = (rij @ d_hat / dist) ** 2                   # angle between d and r_ij
+    cos2 = (rij @ d_hat / dist) ** 2                   # angle between d (unit vector) and r_ij
     return x, cos2
 
 
 def gamma_matrix(r, d_hat=(0, 0, 1)):
     """Matrix of collective decay rates Gamma_ij.
 
-    Args: r, positions (N, 3) in units of lambda_0; d_hat, dipole direction.
+    Args: r, positions (N, 3) in units of lambda_0; d_hat, unit dipole direction.
     Returns: real symmetric (N, N) array, units of Gamma (diagonal = Gamma).
     """
     x, cos2 = _pair_geometry(r, d_hat)
@@ -128,7 +127,7 @@ def gamma_matrix(r, d_hat=(0, 0, 1)):
 def omega_matrix(r, d_hat=(0, 0, 1)):
     """Matrix of dipole-dipole shifts Omega_ij.
 
-    Args: r, positions (N, 3) in units of lambda_0; d_hat, dipole direction.
+    Args: r, positions (N, 3) in units of lambda_0; d_hat, unit dipole direction.
     Returns: real symmetric (N, N) array, units of Gamma (diagonal = 0).
     """
     x, cos2 = _pair_geometry(r, d_hat)
@@ -147,8 +146,7 @@ def collective_channels(Gamma):
              defines the channel L_nu = sum_i U[i, nu] sigma^-_i.
     """
     # Eq. (3.9): sum_nu Gamma_nu = Tr Gamma = N Gamma
-    rates, U = np.linalg.eigh(Gamma)
-    return rates, U
+    return np.linalg.eigh(Gamma)
 
 
 # =============================================================================
@@ -179,11 +177,7 @@ def liouvillian_lehmberg(Gamma, Omega):
     I = identity(2**N)
 
     # Eq. (3.7): H_dd = hbar sum_{i != j} Omega_ij sigma^+_i sigma^-_j
-    H = csr_matrix((2**N, 2**N))
-    for i in range(N):
-        for j in range(N):
-            if i != j:
-                H = H + HBAR * Omega[i, j] * (sp[i] @ sm[j])
+    H = sum(HBAR * Omega[i, j] * (sp[i] @ sm[j]) for i in range(N) for j in range(N) if i != j)
     L = -1j / HBAR * (kron(I, H) - kron(H.T, I))
 
     # Eq. (3.9): dissipative part as sum_nu Gamma_nu D[L_nu]
@@ -203,10 +197,19 @@ def evolve(L, rho0, t):
     Returns: array (len(t), d, d) with rho(t).
     """
     d = rho0.shape[0]
-    v0 = np.asarray(rho0, dtype=complex).flatten(order="F")
     # rho(t) = exp(L t) rho(0), evaluated directly on the grid
-    v = expm_multiply(L, v0, start=t[0], stop=t[-1], num=len(t), endpoint=True)
+    v = expm_multiply(L, rho0.flatten(order="F"), start=t[0], stop=t[-1], num=len(t), endpoint=True)
     return np.array([vk.reshape(d, d, order="F") for vk in v])
+
+
+def expect(A, rho):
+    """Expectation value <A> = Tr(A rho).
+
+    Args: A, operator (dense d x d array); rho, density matrix (d x d) or array (nt, d, d).
+    Returns: complex number or array of length nt (take .real for Hermitian A).
+    """
+    # Tr(A rho) = sum_ab A_ab rho_ba, for every time at once
+    return np.einsum("ab,...ba->...", A, rho)
 
 
 def pair_correlations(rho):
@@ -220,8 +223,7 @@ def pair_correlations(rho):
     C = np.zeros(rho.shape[:-2] + (N, N), dtype=complex)
     for i in range(N):
         for j in range(N):
-            op = (sp[i] @ sm[j]).toarray()
-            C[..., i, j] = np.einsum("ab,...ba->...", op, rho)   # trace of op @ rho
+            C[..., i, j] = expect((sp[i] @ sm[j]).toarray(), rho)
     return C
 
 
@@ -294,7 +296,7 @@ def p_binomial(N, t):
     Returns: array (len(t), N+1) with p_m(t).
     """
     m = np.arange(N + 1)
-    s = np.exp(-GAMMA * np.asarray(t))[:, None]       # survival probability
+    s = np.exp(-GAMMA * t)[:, None]                   # survival probability
     # Eq. (4.4): binomial law
     return comb(N, m) * s**m * (1 - s) ** (N - m)
 
@@ -333,25 +335,24 @@ def multiplicity(N, J):
 # I.6 Mean-field pulse (Eqs. 5.16-5.17)
 # =============================================================================
 
-def delay_meanfield(N, theta0=None):
-    """Mean-field delay t_D of the burst.
+def delay_meanfield(N):
+    """Mean-field delay t_D of the burst, with tipping angle theta0 = 2/sqrt(N).
 
-    Args: N, number of emitters; theta0, initial tipping angle (default 2/sqrt(N)).
+    Args: N, number of emitters.
     Returns: t_D in units of 1/Gamma.
     """
-    if theta0 is None:
-        theta0 = 2 / np.sqrt(N)
+    theta0 = 2 / np.sqrt(N)                           # Sec. 5.7: effective tipping angle
     # Eq. (5.17): t_D = 2/(N Gamma) ln cot(theta0/2)
     return 2 / (N * GAMMA) * np.log(1 / np.tan(theta0 / 2))
 
 
-def intensity_meanfield(t, N, theta0=None):
+def intensity_meanfield(t, N):
     """Mean-field (hyperbolic-secant) superradiant pulse.
 
-    Args: t, times (units of 1/Gamma); N, number of emitters; theta0, initial angle.
+    Args: t, times (units of 1/Gamma); N, number of emitters.
     Returns: I_MF(t) in units of hbar*omega_0*Gamma.
     """
-    tD = delay_meanfield(N, theta0)
+    tD = delay_meanfield(N)
     # Eq. (5.17)
     return HBAR_OMEGA0 * GAMMA * N**2 / 4 / np.cosh(N * GAMMA / 2 * (t - tD)) ** 2
 
@@ -383,8 +384,6 @@ def delay_samples(N, n_traj, rng):
     Args: N, even number of emitters; n_traj, number of samples; rng, random generator.
     Returns: array of n_traj delays (units of 1/Gamma).
     """
-    if N % 2:
-        raise ValueError("T is defined for even N (Sec. 5.6)")
     r = rates_dicke(N)[N // 2 + 1:]                   # levels m = N/2+1 .. N
     # Sec. 5.6: T = sum of independent exponential waiting times
     return rng.exponential(1 / r, size=(n_traj, len(r))).sum(axis=1)
@@ -494,7 +493,7 @@ def pulse_metrics(t, I):
     Args: t, times (units of 1/Gamma); I, power (units of hbar*omega_0*Gamma).
     Returns: dict with I_max, t_max, fwhm (units of 1/Gamma) and energy
              (units of hbar*omega_0). If the peak is at t[0], the FWHM is
-             measured from t[0].
+             measured from t[0]. The pulse must fall below half maximum before t[-1].
     """
     k = np.argmax(I)
     half = I[k] / 2
@@ -502,6 +501,6 @@ def pulse_metrics(t, I):
     a, b = above[0], above[-1]
     # Linear interpolation of the two half-maximum crossings
     t_left = t[0] if a == 0 else np.interp(half, [I[a - 1], I[a]], [t[a - 1], t[a]])
-    t_right = t[-1] if b == len(t) - 1 else np.interp(half, [I[b + 1], I[b]], [t[b + 1], t[b]])
+    t_right = np.interp(half, [I[b + 1], I[b]], [t[b + 1], t[b]])
     return {"I_max": I[k], "t_max": t[k], "fwhm": t_right - t_left,
             "energy": np.trapezoid(I, t)}
