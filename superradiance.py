@@ -388,20 +388,6 @@ def delay_mean_var(N):
 # I.8 Single-excitation sector and subradiance
 # =============================================================================
 
-def heff_modes(Gamma, Omega):
-    """Collective single-excitation modes of H_eff/hbar = Omega - (i/2) Gamma.
-
-    Args: Gamma, Omega, (N, N) matrices in units of Gamma.
-    Returns: decay rates (ascending, units of Gamma), frequency shifts
-             (units of Gamma) and eigenvectors (columns), in the same order.
-    """
-    # Eigenvalue lambda = shift - (i/2) rate
-    lam, vecs = np.linalg.eig(Omega - 0.5j * Gamma)
-    rates, shifts = -2 * lam.imag, lam.real
-    order = np.argsort(rates)
-    return rates[order], shifts[order], vecs[:, order]
-
-
 def two_atom_rates(Gamma12):
     """Decay rates of the symmetric |+> and antisymmetric |-> states of two atoms.
 
@@ -410,16 +396,6 @@ def two_atom_rates(Gamma12):
     """
     # Symmetric (superradiant) and antisymmetric (subradiant) states
     return GAMMA + Gamma12, GAMMA - Gamma12
-
-
-def emission_rate_single(c, Gamma):
-    """Emission rate of the single-excitation state sum_j c_j sigma^+_j |G>.
-
-    Args: c, normalised amplitudes (length N); Gamma, (N, N) matrix.
-    Returns: R_c in units of Gamma.
-    """
-    # R_c = c^dag Gamma c
-    return np.real(np.conj(c) @ Gamma @ c)
 
 
 # =============================================================================
