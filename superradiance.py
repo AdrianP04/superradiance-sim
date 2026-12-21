@@ -304,12 +304,6 @@ def intensity_N3(t):
                                   + 36 * GAMMA * t * np.exp(-3 * GAMMA * t))
 
 
-def initial_slope(N):
-    """Initial slope dR/dt at t = 0 of the Dicke burst from |e>^N, units of Gamma^2."""
-    # dR/dt(0) = r_N (r_{N-1} - r_N)
-    return N * (N - 2) * GAMMA**2
-
-
 def multiplicity(N, J):
     """Number of copies d_J of the block of total spin J.
 
