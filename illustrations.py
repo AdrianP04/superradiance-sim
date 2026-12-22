@@ -2,9 +2,8 @@
 
   F1_geometry_coupling   chain geometry vs wavelength and matrix Gamma_ij / Gamma
   F3_dicke_populations   populations of the Dicke states |D_m>: collective vs independent (N = 10)
-  F5_bloch_qutip         mean-field collective Bloch vector at three stages of the burst
 
-F1 and F5 evaluate closed formulas (no dynamics). F3 solves the master equation
+F1 evaluates closed formulas (no dynamics). F3 solves the master equation
 d(rho)/dt = Gamma D[J_-] rho with QuTiP (mesolve) in the symmetric block J = N/2.
 Run from the project folder:  python illustrations.py   (needs superradiance.py, qutip, matplotlib)
 """
@@ -114,50 +113,7 @@ def fig_populations(N=10, times=(0.05, 0.15, 0.22, 0.40)):
     plt.close(fig)
 
 
-# ----------------------------------------------------------------------------------------------
-# F5. Collective Bloch sphere with QuTiP (mean-field vector of the collective spin)
-# ----------------------------------------------------------------------------------------------
-def fig_bloch_qutip(J=3, theta0=0.3):
-    """Mean-field collective Bloch vector at three stages of the burst, drawn with qutip.Bloch.
-
-    Poles: |e>^N (north) and |g>^N (south). Grey circles: latitudes M/J of the Dicke states |J,M>
-    (J = N/2 = 3 as an example). Red arrow: <J>/J. Black line: mean-field trajectory.
-    The emitted power is proportional to sin^2(theta).
-    """
-    stages = [(theta0, r"start: $\theta\simeq0$"), (np.pi / 2, r"burst: $\theta=\pi/2$"),
-              (np.pi - theta0, r"end: $\theta\simeq\pi$")]
-    fig = plt.figure(figsize=(9.6, 3.8), layout="constrained")
-    th = np.linspace(theta0, np.pi - theta0, 120)
-    phi = np.linspace(0, 2 * np.pi, 120)
-    for k, (t, title) in enumerate(stages):
-        ax = fig.add_subplot(1, 3, k + 1, projection="3d")
-        b = qt.Bloch(fig=fig, axes=ax)
-        b.view = [-90, 14]
-        b.sphere_alpha = 0.10
-        b.frame_alpha = 0.06
-        b.font_size = 11
-        b.xlabel, b.ylabel = ["", ""], ["", ""]
-        b.xlpos = b.ylpos = [0, 0]
-        b.zlabel = [r"$|e\rangle^{\otimes N}$", r"$|g\rangle^{\otimes N}$"]
-        b.zlpos = [1.28, -1.42]
-        b.vector_color = ["#ec4647"]
-        b.vector_width = 5
-        b.point_marker = ["o"]
-        b.point_size = [3]
-        for M in range(-J, J + 1):                              # latitude of |J, M>
-            zc = M / J
-            r = np.sqrt(max(1 - zc**2, 0.0))
-            b.add_points([r * np.cos(phi), r * np.sin(phi), zc * np.ones_like(phi)], meth="l", colors=[GREY], alpha=0.8)
-        b.add_points([0 * th, np.sin(th), np.cos(th)], meth="l", colors=["k"])   # mean-field trajectory
-        b.add_vectors([0.0, np.sin(t), np.cos(t)])
-        b.render()
-        ax.set_title(title + "\n" + rf"power $\propto\sin^2\theta={np.sin(t)**2:.2f}$", fontsize=11, pad=16)
-    fig.savefig(FIG_DIR / "F5_bloch_qutip.pdf")
-    plt.close(fig)
-
-
 if __name__ == "__main__":
     fig_geometry()
     fig_populations()
-    fig_bloch_qutip()
     print("saved to", FIG_DIR.resolve())
