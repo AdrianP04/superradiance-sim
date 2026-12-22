@@ -16,7 +16,7 @@ from qutip import piqs                                # permutation-invariant so
 
 
 # =============================================================================
-# I.1 Parameters and units
+# Parameters and units
 # =============================================================================
 
 GAMMA = 1.0          # single-atom decay rate: sets the time unit 1/Gamma
@@ -25,17 +25,16 @@ HBAR_OMEGA0 = 1.0    # photon energy: sets the power unit hbar*omega_0*Gamma
 
 
 # =============================================================================
-# I.2 Collective operators and Dicke states
+# Local operators and Dicke states
 # =============================================================================
 
 def local_ops(N):
     """Local operators of each emitter on the full 2^N space.
 
     Args: N, number of emitters.
-    Returns: lists sm, sp, sz with the N sparse matrices sigma^-_i, sigma^+_i, sigma^z_i.
+    Returns: lists sm, sp with the N sparse matrices sigma^-_i, sigma^+_i.
     """
     sm1 = csr_matrix([[0, 0], [1, 0]])     # sigma^- = |g><e|
-    sz1 = csr_matrix([[1, 0], [0, -1]])    # sigma^z = |e><e| - |g><g|
 
     def embed(op, i):
         # 1 x ... x op (position i) x ... x 1
@@ -43,23 +42,7 @@ def local_ops(N):
 
     sm = [embed(sm1, i) for i in range(N)]
     sp = [s.conj().T.tocsr() for s in sm]
-    sz = [embed(sz1, i) for i in range(N)]
-    return sm, sp, sz
-
-
-def collective_ops(N):
-    """Collective operators J_-, J_+, J_z and the excitation number N_e.
-
-    Args: N, number of emitters.
-    Returns: Jm, Jp, Jz, Ne as sparse 2^N x 2^N matrices.
-    """
-    sm, sp, sz = local_ops(N)
-    # Collective spin: J_pm = sum_i sigma^pm_i, J_z = (1/2) sum_i sigma^z_i = N_e - N/2
-    Jm = sum(sm)
-    Jp = sum(sp)
-    Jz = 0.5 * sum(sz)
-    Ne = Jz + 0.5 * N * identity(2**N)
-    return Jm, Jp, Jz, Ne.tocsr()
+    return sm, sp
 
 
 def dicke_state(N, m):
@@ -76,7 +59,7 @@ def dicke_state(N, m):
 
 
 # =============================================================================
-# I.3 Geometry: collective decay rates and dipole-dipole shifts
+# Geometry: collective decay rates and dipole-dipole shifts
 # =============================================================================
 
 def positions_chain(N, d):
@@ -140,7 +123,7 @@ def collective_channels(Gamma):
 
 
 # =============================================================================
-# I.4 Master equation and observables
+# Master equation and observables
 # =============================================================================
 # Superoperators act on vec(rho), the columns of rho stacked one below the other:
 # vec(A rho B) = (B^T kron A) vec(rho).
@@ -163,7 +146,7 @@ def liouvillian_lehmberg(Gamma, Omega):
     Returns: sparse 4^N x 4^N matrix, units of Gamma (d vec(rho)/dt = L vec(rho)).
     """
     N = Gamma.shape[0]
-    sm, sp, _ = local_ops(N)
+    sm, sp = local_ops(N)
     I = identity(2**N)
 
     # Dipole-dipole Hamiltonian: H_dd = hbar sum_{i != j} Omega_ij sigma^+_i sigma^-_j
@@ -209,7 +192,7 @@ def pair_correlations(rho):
     Returns: complex array (N, N) or (nt, N, N); dimensionless.
     """
     N = int(np.log2(rho.shape[-1]))
-    sm, sp, _ = local_ops(N)
+    sm, sp = local_ops(N)
     C = np.zeros(rho.shape[:-2] + (N, N), dtype=complex)
     for i in range(N):
         for j in range(N):
@@ -230,7 +213,7 @@ def emission_rate(rho, Gamma):
 
 
 # =============================================================================
-# I.5 Population ladders
+# Population ladders
 # =============================================================================
 
 def rates_independent(N):
@@ -304,19 +287,8 @@ def intensity_N3(t):
                                   + 36 * GAMMA * t * np.exp(-3 * GAMMA * t))
 
 
-def multiplicity(N, J):
-    """Number of copies d_J of the block of total spin J.
-
-    Args: N, number of emitters; J, total spin.
-    Returns: integer d_J.
-    """
-    k = int(round(N / 2 - J))
-    # d_J = C(N, N/2 - J) - C(N, N/2 - J - 1)
-    return comb(N, k, exact=True) - comb(N, k - 1, exact=True)
-
-
 # =============================================================================
-# I.6 Mean-field pulse
+# Mean-field pulse
 # =============================================================================
 
 def delay_meanfield(N):
@@ -348,7 +320,7 @@ def fwhm_meanfield(N):
 
 
 # =============================================================================
-# I.7 Quantum-jump trajectories
+# Quantum-jump trajectories
 # =============================================================================
 
 def ladder_trajectory(r, rng):
@@ -385,7 +357,7 @@ def delay_mean_var(N):
 
 
 # =============================================================================
-# I.8 Single-excitation sector and subradiance
+# Single-excitation sector and subradiance
 # =============================================================================
 
 def two_atom_rates(Gamma12):
@@ -399,7 +371,7 @@ def two_atom_rates(Gamma12):
 
 
 # =============================================================================
-# I.9 Local decay and dephasing
+# Local decay and dephasing
 # =============================================================================
 
 def piqs_model(N, Gamma=GAMMA, gamma=0.0, gamma_phi=0.0):
@@ -444,7 +416,7 @@ def threshold_heuristic(N, Gamma=GAMMA, gamma=0.0, gamma_phi=0.0):
 
 
 # =============================================================================
-# I.10 Pulse analysis
+# Pulse analysis
 # =============================================================================
 
 def pulse_metrics(t, I):
